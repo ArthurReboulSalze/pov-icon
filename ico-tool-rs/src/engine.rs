@@ -16,19 +16,9 @@ pub const PYTHON_DEPS: &[&str] = &["pillow", "numpy", "scipy", "rembg", "onnxrun
 /// Chemin du journal du moteur (stderr de ico_tool.server) : sans lui, un
 /// crash natif partirait sans trace.
 fn log_path() -> PathBuf {
-    let base = if cfg!(windows) {
-        std::env::var("LOCALAPPDATA")
-            .map(PathBuf::from)
-            .unwrap_or_else(|_| std::env::temp_dir())
-    } else {
-        // Linux/macOS : XDG data home si défini, sinon ~/.local/share
-        std::env::var("XDG_DATA_HOME")
-            .map(PathBuf::from)
-            .unwrap_or_else(|_| {
-                let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".into());
-                PathBuf::from(home).join(".local/share")
-            })
-    };
+    let base = std::env::var("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| std::env::temp_dir());
     let dir = base.join("IcoTool");
     let _ = std::fs::create_dir_all(&dir);
     dir.join("moteur.log")
@@ -36,10 +26,7 @@ fn log_path() -> PathBuf {
 
 /// Tue les serveurs orphelins d'une session précédente : un python
 /// `ico_tool.server` dont le parent est mort ne sert plus à rien et peut
-/// garder des fichiers ouverts. Asynchrone, sans fenêtre. Windows uniquement :
-/// sous Linux, les enfants meurent avec leur parent (prctl PDEATHSIG n'est
-/// pas utilisé, mais le kill à la sortie couvre le cas normal).
-#[cfg(windows)]
+/// garder des fichiers ouverts. Asynchrone, sans fenêtre.
 pub fn cleanup_orphans() {
     std::thread::spawn(|| {
         let script = concat!(
@@ -61,9 +48,6 @@ pub fn cleanup_orphans() {
         let _ = cmd.output();
     });
 }
-
-#[cfg(not(windows))]
-pub fn cleanup_orphans() {}
 
 /// CREATE_NO_WINDOW : Python est une application console ; sans ce drapeau,
 /// Windows ouvre une fenêtre noire pour chaque processus lancé derrière
@@ -99,7 +83,7 @@ impl Engine {
     pub fn spawn() -> Result<Engine, String> {
         let package_root = find_package_root()
             .ok_or("dossier ico_tool introuvable autour de l'exécutable")?;
-        let python = python_bin();
+        let python = std::env::var("ICO_TOOL_PYTHON").unwrap_or_else(|_| "python".into());
         use std::io::Write as _;
         let mut log = std::fs::OpenOptions::new()
             .create(true)
@@ -116,6 +100,7 @@ impl Engine {
         let mut cmd = Command::new(python);
         cmd.args(["-m", "ico_tool.server"])
             .current_dir(&package_root)
+            .env("PYTHONIOENCODING", "utf-8")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped());
         cmd.stderr(match log {
@@ -127,14 +112,22 @@ impl Engine {
             .spawn()
             .map_err(|e| format!("impossible de lancer Python ({e})"))?;
 
-        let mut stdout = child.stdout.take().expect("stdout piping");
+        let stdout = child.stdout.take().expect("stdout piping");
         let (tx, rx) = channel::<String>();
         std::thread::spawn(move || {
-            let reader = BufReader::new(&mut stdout);
-            for line in reader.lines() {
-                match line {
-                    Ok(l) => {
-                        if tx.send(l).is_err() {
+            // Lecture par octets + décodage lossy : une ligne au mauvais
+            // encodage ne doit jamais tuer le lecteur (un tuyau mort coûte
+            // le serveur entier).
+            let mut reader = BufReader::new(stdout);
+            let mut buf = Vec::new();
+            loop {
+                buf.clear();
+                match reader.read_until(b'\n', &mut buf) {
+                    Ok(0) => break, // EOF
+                    Ok(_) => {
+                        let line =
+                            String::from_utf8_lossy(&buf).trim_end().to_string();
+                        if tx.send(line).is_err() {
                             break;
                         }
                     }
@@ -199,9 +192,7 @@ fn civil_from_days(z: i64) -> (i64, u32, u32) {
 }
 
 fn python_bin() -> String {
-    std::env::var("ICO_TOOL_PYTHON").unwrap_or_else(|_| {
-        if cfg!(windows) { "python".into() } else { "python3".into() }
-    })
+    std::env::var("ICO_TOOL_PYTHON").unwrap_or_else(|_| "python".into())
 }
 
 /// Vérifie (bloquant, ~2-4 s : importer rembg charge onnxruntime) que Python

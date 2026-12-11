@@ -64,6 +64,7 @@ class Engine:
         self.ai_thread = None
         self.ai_queue = []
         self._ai_lock = threading.Lock()
+        self.batch_cancel = threading.Event()
 
     # ------------------------------------------------------------- pipeline
 
@@ -268,6 +269,7 @@ class Engine:
         p = dict(msg)
         p.setdefault("crop", {})
         dest = p.get("dest", "")
+        self.batch_cancel.clear()
         formats = [f for f in p.get("formats", [])
                    if f in ("icns", "png", "png_img", "png_sq")]
         want_ico = "ico" in p.get("formats", [])
@@ -279,6 +281,8 @@ class Engine:
         def worker():
             ok = failed = 0
             for i, path in enumerate(paths):
+                if self.batch_cancel.is_set():
+                    break
                 name = _stem_name(path)
                 try:
                     def progress(text, phase="run"):
@@ -304,10 +308,16 @@ class Engine:
                     _send({"event": "batch_item", "index": i, "total": total,
                            "path": path, "name": name, "status": "error",
                            "error": f"{type(exc).__name__}: {exc}"})
-            _send({"event": "batch_done", "ok": ok, "failed": failed})
+            _send({"event": "batch_done", "ok": ok, "failed": failed,
+                   "cancelled": self.batch_cancel.is_set()})
 
         threading.Thread(target=worker, daemon=True).start()
         _send({"ok": True, "started": True, "total": total})
+
+    def op_cancel(self, msg):
+        """Demande l'arrêt de la file : effectif entre deux images."""
+        self.batch_cancel.set()
+        _send({"ok": True, "cancelled": True})
 
     def op_flush_ai(self, msg):
         """Événements IA accumulés (progression, fin, erreur)."""
@@ -337,6 +347,13 @@ def _shield_stdout():
 
 def main():
     _shield_stdout()
+    # L'encodage par défaut d'un tuyau Windows est le cp1252 local : le côté
+    # Rust lit de l'UTF-8, tout caractère accentué casserait donc le canal.
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")
+        sys.stdin.reconfigure(encoding="utf-8")
+    except Exception:
+        pass
     engine = Engine()
     for line in sys.stdin:
         line = line.strip()
@@ -357,6 +374,8 @@ def main():
                 engine.op_batch(msg)
             elif op == "flush_ai":
                 engine.op_flush_ai(msg)
+            elif op == "cancel":
+                engine.op_cancel(msg)
             elif op == "ping":
                 _send({"ok": True, "pong": True})
             else:

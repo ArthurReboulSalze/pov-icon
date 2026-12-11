@@ -124,6 +124,7 @@ pub struct IcoToolApp {
     wants_open: Option<PathBuf>,
     queue: Vec<QueueItem>,
     batch_running: bool,
+    batch_stopping: bool,
     batch_progress: Option<String>,
 
     python_state: PyState,
@@ -183,6 +184,7 @@ impl IcoToolApp {
             wants_open: None,
             queue: Vec::new(),
             batch_running: false,
+            batch_stopping: false,
             batch_progress: None,
             python_state: PyState::Checking,
             python_error: None,
@@ -324,6 +326,48 @@ impl IcoToolApp {
             .as_ref()
             .expect("moteur")
             .send(&serde_json::json!({"op": "ai", "model": model}));
+    }
+
+    /// Bouton Stop : premier clic pendant une file = arrêt propre (le
+    /// serveur termine l'image en cours puis s'arrête) ; en cas de blocage,
+    /// ou pendant une extraction IA, second comportement = arrêt forcé (le
+    /// moteur est tué et relancé, l'image affichée est rouverte).
+    fn stop_processing(&mut self) {
+        let s = i18n::strings(self.lang);
+        let force = self.ai_running || self.batch_stopping;
+        if force {
+            self.engine = None; // Drop : tue le serveur
+            self.ai_running = false;
+            self.ai_status = None;
+            self.batch_running = false;
+            self.batch_stopping = false;
+            self.batch_progress = None;
+            for q in &mut self.queue {
+                if matches!(q.status, JobStatus::Working) {
+                    q.status = JobStatus::Pending;
+                }
+            }
+            self.last_sent = None;
+            if let Some(p) = self.orig_path.clone() {
+                self.wants_open = Some(p);
+            }
+            self.set_note(
+                format!("⏹ {}", s.note_force_stopped),
+                None,
+                Color32::from_rgb(235, 170, 90),
+            );
+            self.mark_changed();
+        } else if self.batch_running {
+            if let Some(engine) = self.engine.as_ref() {
+                engine.send(&serde_json::json!({"op": "cancel"}));
+            }
+            self.batch_stopping = true;
+            self.set_note(
+                format!("⏹ {}", s.note_stopping),
+                None,
+                Color32::from_rgb(235, 170, 90),
+            );
+        }
     }
 
     /// Note de retour (succès / avertissement / erreur) affichée dans la
@@ -496,10 +540,29 @@ impl IcoToolApp {
                     }
                 }
                 "batch_done" => {
+                    let cancelled =
+                        v.get("cancelled").and_then(|c| c.as_bool()).unwrap_or(false);
                     self.batch_running = false;
+                    self.batch_stopping = false;
                     self.batch_progress = None;
+                    // items jamais traités (arrêt demandé) : de retour en attente
+                    if cancelled {
+                        for q in &mut self.queue {
+                            if matches!(q.status, JobStatus::Working) {
+                                q.status = JobStatus::Pending;
+                            }
+                        }
+                    }
                     let ok = v.get("ok").and_then(|o| o.as_u64()).unwrap_or(0);
                     let failed = v.get("failed").and_then(|f| f.as_u64()).unwrap_or(0);
+                    if cancelled {
+                        self.set_note(
+                            format!("⏹ {}", s.note_stopped),
+                            None,
+                            Color32::from_rgb(235, 170, 90),
+                        );
+                        return;
+                    }
                     self.status = format!(
                         "{}{ok}{}{failed}{}",
                         s.batch_done_pre, s.batch_done_mid, s.batch_done_post
@@ -746,7 +809,12 @@ impl eframe::App for IcoToolApp {
             // si le spawn échoue maintenant).
             self.engine = None;
             self.batch_running = false;
+            self.batch_stopping = false;
             self.batch_progress = None;
+            // une extraction IA en cours est perdue avec le serveur :
+            // ne pas laisser le badge « extraction… » collé à l'écran
+            self.ai_running = false;
+            self.ai_status = None;
             for q in &mut self.queue {
                 if matches!(q.status, JobStatus::Working) {
                     q.status = JobStatus::Failed(s.status_server_dead.into());
@@ -758,6 +826,11 @@ impl eframe::App for IcoToolApp {
                 Color32::from_rgb(235, 170, 90),
             );
             self.last_sent = None;
+            // le serveur relancé n'a aucune image ouverte : rouvrir celle
+            // qui était affichée avant de renvoyer des params
+            if let Some(p) = self.orig_path.clone() {
+                self.wants_open = Some(p);
+            }
         }
 
         // réouverture différée (reset, glisser-déposer)
@@ -852,6 +925,7 @@ impl eframe::App for IcoToolApp {
                 .as_ref()
                 .map(|p| p.to_string_lossy().to_string());
             let batch_running = self.batch_running;
+            let ai_stuck = self.ai_running;
             let progress = self.batch_progress.clone();
             egui::Panel::bottom("queue").show(ui, |ui| {
                 ui.add_space(2.0);
@@ -871,6 +945,25 @@ impl eframe::App for IcoToolApp {
                         ));
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        // Stop : arrêt propre de la file (re-clic = forcer) ou
+                        // arrêt immédiat d'une extraction IA récalcitrante.
+                        if batch_running || ai_stuck {
+                            let label = if self.batch_stopping {
+                                s.btn_force_stop
+                            } else {
+                                s.btn_stop
+                            };
+                            if ui
+                                .button(
+                                    egui::RichText::new(label)
+                                        .color(Color32::from_rgb(235, 120, 110)),
+                                )
+                                .on_hover_text(s.btn_stop_hint)
+                                .clicked()
+                            {
+                                self.stop_processing();
+                            }
+                        }
                         if ui
                             .add_enabled(!batch_running, egui::Button::new(s.clear))
                             .clicked()
