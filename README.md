@@ -1,109 +1,92 @@
 # Pov'Icon
 
-![plateforme](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-blue)
+![platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-blue)
 ![python](https://img.shields.io/badge/Python-3.10%2B-informational)
 ![rust](https://img.shields.io/badge/Rust-1.95-informational)
-![licence](https://img.shields.io/badge/licence-MIT-green)
+![license](https://img.shields.io/badge/license-MIT-green)
 
-**Pov'Icon** convertit vos PNG en icônes propres : **ICO Windows** (transparence
-garantie), **ICNS macOS**, **sets Linux** (hicolor), plus le PNG pleine
-résolution et le PNG carré — avec détourage, recadrage et traitement par lot.
+**Pov'Icon** turns your PNGs into clean icons: **Windows ICO** (transparency
+guaranteed at every size), **macOS ICNS**, **Linux hicolor sets**, plus
+full-resolution and square PNGs — with background removal, cropping and a
+batch queue.
 
-- **Détourage** : fond uni (couleur + tolérance, pipette, érosion du contour,
-  adoucissement) ou **IA** (rembg : BEN3, BiRefNet, ISNet, U2-Net)
-- **Recadrage** : automatique sur les bords transparents, ou manuel (tracé carré)
-- **File de traitement** : les réglages faits sur la première image s'appliquent
-  à toute la file
-- **Proportions toujours préservées** : l'image tient dans le carré de l'icône,
-  centrée — jamais déformée
-- Interface **Rust** (egui) légère : thèmes clair/foncé, français / anglais /
-  espagnol / italien
-- **100 % local** : vos images ne quittent jamais la machine (l'IA télécharge
-  juste ses modèles une fois, mis en cache)
+- **Background removal**: solid colour (colour + tolerance, colour picker,
+  contour erosion, feathering) or **AI** (rembg: BEN3, BiRefNet, ISNet,
+  U2-Net)
+- **Cropping**: automatic on transparent edges, or manual (square drag)
+- **Batch queue**: the settings you dial in on the first image apply to the
+  whole queue
+- **Aspect ratio always preserved**: the image fits inside the icon's square,
+  centred — icons are never distorted
+- Light **Rust** UI (egui): light/dark themes, English / French / Spanish /
+  Italian
+- **100% local**: your images never leave the machine (the AI only downloads
+  its model weights once, to the user cache)
 
-## Fonctionnement
+## How it works
 
-Deux étages : une interface graphique **Rust** (egui/eframe) et un **moteur
-Python** (`ico_tool`, JSON-lines sur stdio) qui fait le travail d'image avec
-Pillow / numpy / scipy / rembg. L'`.ico` est écrit par le côté Rust (entrées
-DIB 32 bits + masque AND) : la transparence est respectée à **toutes** les
-tailles sous Windows, là où les ICO de Pillow posent problème sous 256 px.
+Two layers: a light **Rust** GUI (egui/eframe) and a **Python engine**
+(`ico_tool`, JSON-lines over stdio) doing the image work with Pillow / numpy /
+scipy / rembg. The `.ico` is written by the Rust side (32-bit DIB entries +
+AND mask), so Windows honours alpha at **every** size — where Pillow-written
+ICOs break transparency below 256 px.
 
-## Installation
+## Install
 
 ### Windows
 
-1. Télécharger `pov-icon-windows.zip` depuis
-   [Releases](https://github.com/ArthurReboulSalze/pov-icon/releases), dézipper
-   où vous voulez.
-2. Lancer `Lancer PovIcon.bat` (ou `pov-icon.exe`).
-3. Il faut **Python 3.10+** sur la machine ; au premier lancement, l'application
-   vérifie les dépendances et propose de les installer (`pip`) d'un clic.
-   Sinon : `pip install -r requirements.txt`.
+1. Download `pov-icon-windows.zip` from
+   [Releases](https://github.com/ArthurReboulSalze/pov-icon/releases) and
+   unzip it wherever you like.
+2. Run `Lancer PovIcon.bat` (or `pov-icon.exe`).
+3. You need **Python 3.10+** on the machine; on first launch the app checks
+   the dependencies and offers to install them with one click (`pip`).
+   Otherwise: `pip install -r requirements.txt`.
 
-> L'exécutable n'étant pas signé, SmartScreen peut afficher un avertissement :
-> « Informations complémentaires » → « Exécuter quand même ».
+> The executable is unsigned, so SmartScreen may warn you: pick
+> "More info" → "Run anyway".
 
 ### Linux
 
-1. Télécharger `pov-icon-linux.tar.gz` depuis les Releases, puis :
+1. Download `pov-icon-linux.tar.gz` from the Releases page, then:
 
    ```sh
    tar xzf pov-icon-linux.tar.gz
    cd pov-icon
    chmod +x pov-icon
-   ./lancer-pov-icon.sh        # ou ./pov-icon
+   ./lancer-pov-icon.sh        # or ./pov-icon
    ```
 
-2. Côté Python : `python3 -m pip install -r requirements.txt`
-   (l'application vérifie et vous dit ce qui manque).
+2. Python side: `python3 -m pip install -r requirements.txt`
+   (the app checks and tells you what is missing).
 
-Python ≥ 3.10 requis. Les binaires sont construits pour x86_64 (glibc ≥ 2.17).
+Python ≥ 3.10 required. Binaries are built for x86_64 (glibc ≥ 2.17).
 
-### Depuis les sources
+### From source
 
 ```sh
 git clone https://github.com/ArthurReboulSalze/pov-icon
 cd pov-icon/ico-tool-rs
-cargo build --release          # Rust 1.95 épinglé via rust-toolchain.toml
-../Lancer\ PovIcon.bat         # ou ./lancer-pov-icon.sh
+cargo build --release          # Rust 1.95, pinned via rust-toolchain.toml
+../Lancer\ PovIcon.bat         # or ./lancer-pov-icon.sh
 ```
 
-## Utilisation
+## Usage
 
-1. Glissez une (ou plusieurs) image(s) sur la fenêtre, ou « Ouvrir des images »
-2. Choisissez le détourage (aucun / fond uni / IA) et le recadrage
-3. Cochez les formats voulus, nommez l'icône, choisissez le dossier
-4. **Exporter** — ou « Traiter la file » pour appliquer les réglages à tout le
-   monde
+1. Drop one (or several) images onto the window, or click "Open images…"
+2. Pick the background removal (none / solid colour / AI) and the cropping
+3. Tick the formats you want, name the icon, choose the folder
+4. **Export** — or "Process queue" to apply the settings to every queued image
 
-## Légendes (modèles IA)
+The interface ships in English, French, Spanish and Italian (switch language
+in the bottom-right corner; French is the default on first launch).
 
-Le premier usage d'un modèle télécharge ses poids (~40–800 Mo) dans le cache
-utilisateur. **BEN3** est recommandé ; les modèles tournent sur CPU (l'accéléro
-GPU dépend d'`onnxruntime-directml`, optionnel).
+## AI models
 
-## Licence
+The first use of a model downloads its weights (~40–800 MB) to the user
+cache. **BEN3** is recommended; models run on CPU (GPU acceleration depends
+on the optional `onnxruntime-directml` package).
+
+## License
 
 [MIT](LICENSE) — © 2026 Arthur Reboul Salze
-
----
-
-## English summary
-
-**Pov'Icon** converts PNGs into clean icons: **Windows ICO** (guaranteed
-transparency at every size), **macOS ICNS**, **Linux hicolor sets**, plus
-full-resolution and square PNGs — with background removal (solid colour or
-AI via rembg/BEN3), auto/manual cropping, and a batch queue where the first
-image's settings apply to all.
-
-Architecture: a light **Rust** (egui/eframe) UI talking JSON-lines over stdio
-to a **Python** engine (Pillow / numpy / scipy / rembg). The `.ico` is written
-by the Rust side (32-bit DIB entries + AND mask) so Windows honours alpha at
-every size. Everything runs locally; only the AI model weights are downloaded
-once (user cache).
-
-Requires Python ≥ 3.10 (`pip install -r requirements.txt`, or let the app
-install them). Grab `pov-icon-windows.zip` or `pov-icon-linux.tar.gz` from
-[Releases](https://github.com/ArthurReboulSalze/pov-icon/releases). MIT
-licensed.
