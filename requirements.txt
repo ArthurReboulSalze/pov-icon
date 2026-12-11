@@ -1,0 +1,6 @@
+# Moteur de Pov'Icon — dépendances Python (3.10+)
+pillow>=11
+numpy>=2
+scipy>=1.15
+rembg>=2.0.91
+onnxruntime>=1.19
