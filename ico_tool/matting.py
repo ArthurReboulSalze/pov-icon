@@ -159,9 +159,12 @@ def ai_backends():
     return out
 
 
-def ai_extract(img, model, progress_cb=None):
+def ai_extract(img, model, progress_cb=None, use_gpu=False):
     """Extrait le sujet de l'image via un modèle IA. Bloquant : à appeler
-    hors de l'interface (thread). progress_cb(texte) signalera l'étape."""
+    hors de l'interface (thread). progress_cb(texte, phase) signale l'étape.
+
+    use_gpu : tente l'accélération DirectML (onnxruntime-directml requis) ;
+    en cas d'échec d'initialisation, repli CPU annoncé par progress_cb."""
     with _lock:
         if model == "inspyrenet":
             from transparent_background import Remover
@@ -172,23 +175,35 @@ def ai_extract(img, model, progress_cb=None):
 
         from rembg import new_session, remove
 
-        kwargs = {}
-        try:
-            import onnxruntime as ort
+        providers = None
+        if use_gpu:
+            try:
+                import onnxruntime as ort
 
-            if "DmlExecutionProvider" in ort.get_available_providers():
-                # accélération GPU (DirectML) sans installation CUDA
-                kwargs["providers"] = ["DmlExecutionProvider", "CPUExecutionProvider"]
-        except ImportError:
-            pass
+                if "DmlExecutionProvider" in ort.get_available_providers():
+                    # accélération GPU (DirectML) sans installation CUDA ;
+                    # certaines combinaisons modèle/pilote échouent à
+                    # l'initialisation : repli CPU annoncé ci-dessous
+                    providers = ["DmlExecutionProvider", "CPUExecutionProvider"]
+            except ImportError:
+                pass
 
-        session = _sessions.get(model)
+        key = (model, bool(providers))
+        session = _sessions.get(key)
         if session is None:
             if progress_cb:
                 progress_cb(f"Téléchargement du modèle « {model} » (première utilisation)…",
                             phase="download")
-            session = new_session(model, **kwargs)
-            _sessions[model] = session
+            try:
+                session = new_session(model, providers=providers) if providers                     else new_session(model)
+            except Exception as exc:
+                if not providers:
+                    raise
+                if progress_cb:
+                    progress_cb(f"GPU indisponible ({exc}) — repli CPU",
+                                phase="run")
+                session = new_session(model)
+            _sessions[key] = session
         if progress_cb:
             progress_cb("Extraction en cours…", phase="run")
         result = remove(img, session=session)

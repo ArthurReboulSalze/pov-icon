@@ -37,6 +37,8 @@ usage: python -m ico_tool.cli INPUT [INPUT...] [options]
 --feather N            alpha feathering radius px            (default 1)
 --ai MODEL             AI cut-out instead of --bg:
                        ben3 | birefnet-general | isnet-general-use | u2net
+--gpu                  with --ai: try DirectML GPU acceleration (clean CPU
+                       fallback if the model/driver refuses it)
 --crop auto|none       transparent-edge crop                 (default auto)
 --rect X0,Y0,X1,Y1     manual crop rectangle (overrides --crop)
 --trim-tol N           alpha tolerance of the auto-crop      (default 0)

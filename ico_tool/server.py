@@ -94,7 +94,8 @@ class Engine:
                 feather_px=p["feather"])
         if mode == "ia":
             return matting.ai_extract(img, p.get("model", "ben3"),
-                                      progress_cb=progress)
+                                      progress_cb=progress,
+                                      use_gpu=bool(p.get("gpu", False)))
         return img
 
     @staticmethod
@@ -163,6 +164,8 @@ class Engine:
             _send({"ok": False, "error": "aucune image ouverte"})
             return
 
+        gpu = bool(msg.get("gpu", False))
+
         def progress(text, phase="run"):
             self.ai_queue.append({"event": "ai_progress", "model": model,
                                   "text": text, "phase": phase})
@@ -171,7 +174,8 @@ class Engine:
 
         def worker():
             try:
-                result = matting.ai_extract(self.original, model, progress_cb=progress)
+                result = matting.ai_extract(self.original, model,
+                                            progress_cb=progress, use_gpu=gpu)
                 with self._ai_lock:
                     self.ai_cache[model] = result
                 self.ai_queue.append({"event": "ai_done", "model": model})

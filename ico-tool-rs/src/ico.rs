@@ -1,9 +1,11 @@
 //! Écrivain ICO avec transparence garantie sous Windows.
 //!
-//! Le plugin ICO de Pillow encode chaque taille en PNG embarqué ; le shell
-//! Windows n'interprète l'alpha PNG qu'à 256 px (d'où les fonds noirs en
-//! dessous). Ici : entrées DIB 32 bits (XOR BGRA fond-up + masque AND 1 bpp,
-//! bit à 1 si alpha=0) pour les tailles < 256, entrée PNG pour 256.
+//! Entrées DIB 32 bits pour TOUTES les tailles (XOR BGRA fond-up + masque
+//! AND 1 bpp, bit à 1 si alpha=0). Raison du tout-DIB : la convention
+//! « PNG embarqué à 256 px » n'est pas lue par tous les extracteurs — le
+//! shell Windows de l'utilisateur rapportait alors 128 px comme plus
+//! grande taille. De plus Pillow encode tout en PNG et perd l'alpha sous
+//! 256 px.
 
 use std::io;
 use std::path::Path;
@@ -92,9 +94,9 @@ fn dib_entry(img: &RgbaImage) -> Vec<u8> {
 }
 
 /// Écrit un .ico multi-tailles. Les tailles > 256 sont ignorées (limite du
-/// format) ainsi que les tailles supérieures à la source (pas d'agrandissement).
-/// Tailles < 256 : DIB 32 bits (alpha universellement respecté) ; 256 : PNG
-/// (officiellement supporté depuis Vista).
+/// format) ainsi que les tailles supérieures à la source (pas
+/// d'agrandissement). Toutes les entrées sont des DIB 32 bits : alpha
+/// universellement respecté, y compris à 256 px.
 pub fn write_ico(path: &Path, source: &RgbaImage, sizes: &[u32]) -> io::Result<()> {
     let max_side = source.width().max(source.height());
     let mut sizes: Vec<u32> = sizes
@@ -108,20 +110,11 @@ pub fn write_ico(path: &Path, source: &RgbaImage, sizes: &[u32]) -> io::Result<(
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "aucune taille valide"));
     }
 
-    // frames : (largeur, données, png?)
-    let mut frames: Vec<(u32, Vec<u8>, bool)> = Vec::with_capacity(sizes.len());
+    // frames : (largeur, données)
+    let mut frames: Vec<(u32, Vec<u8>)> = Vec::with_capacity(sizes.len());
     for &s in &sizes {
-        if s == 256 {
-            let img = resized(source, 256);
-            let mut png = Vec::new();
-            image::DynamicImage::ImageRgba8(img)
-                .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
-                .map_err(io::Error::other)?;
-            frames.push((256, png, true));
-        } else {
-            let img = resized(source, s);
-            frames.push((s, dib_entry(&img), false));
-        }
+        let img = resized(source, s);
+        frames.push((s, dib_entry(&img)));
     }
 
     let count = frames.len() as u16;
@@ -130,7 +123,7 @@ pub fn write_ico(path: &Path, source: &RgbaImage, sizes: &[u32]) -> io::Result<(
     push_u16(&mut file, count);
 
     let mut offset = 6 + 16 * frames.len() as u32;
-    for &(w, ref data, _png) in &frames {
+    for &(w, ref data) in &frames {
         file.push(if w < 256 { w as u8 } else { 0 });
         file.push(if w < 256 { w as u8 } else { 0 }); // carré
         file.push(0); // couleurs
@@ -141,7 +134,7 @@ pub fn write_ico(path: &Path, source: &RgbaImage, sizes: &[u32]) -> io::Result<(
         push_u32(&mut file, offset);
         offset += data.len() as u32;
     }
-    for (_, data, _) in &frames {
+    for (_, data) in &frames {
         file.extend_from_slice(data);
     }
     std::fs::write(path, file)
@@ -262,7 +255,7 @@ mod tests {
     }
 
     #[test]
-    fn entry_256_is_png_when_source_allows() {
+    fn entry_256_is_dib_when_source_allows() {
         let dir = std::env::temp_dir().join("ico_tool_test_ico");
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("test3.ico");
@@ -270,9 +263,13 @@ mod tests {
         let bytes = std::fs::read(&path).unwrap();
         let entries = parse_ico(&bytes);
         assert_eq!(entries.len(), 1);
-        let (w, _bpp, off, _size) = entries[0];
+        let (w, bpp, off, size) = entries[0];
         assert_eq!(w, 256);
-        assert_eq!(&bytes[off..off + 4], b"\x89PNG");
+        assert_eq!(bpp, 32);
+        // DIB 256 : 40 + XOR (256*256*4) + masque (256 rangées de 32 o)
+        assert_eq!(size, 40 + 256 * 256 * 4 + 32 * 256);
+        let bi_size = u32::from_le_bytes(bytes[off..off + 4].try_into().unwrap());
+        assert_eq!(bi_size, 40);
     }
 
     #[test]

@@ -13,6 +13,7 @@ pub struct Params {
     pub erode: i32,
     pub feather: i32,
     pub model: String,
+    pub gpu: bool,
     pub crop_mode: String, // "aucun" | "auto" | "manuel"
     pub crop_rect: Option<[i32; 4]>,
     pub trim_tol: i32,
@@ -30,6 +31,7 @@ impl Default for Params {
             erode: 1,
             feather: 1,
             model: "ben3".into(),
+            gpu: false,
             crop_mode: "auto".into(),
             crop_rect: None,
             trim_tol: 0,
@@ -49,6 +51,7 @@ impl Params {
             "erode": self.erode,
             "feather": self.feather,
             "model": self.model,
+            "gpu": self.gpu,
             "crop": {"mode": self.crop_mode, "rect": self.crop_rect},
             "trim_tol": self.trim_tol,
             "pad": self.pad,

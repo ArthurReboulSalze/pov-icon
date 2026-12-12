@@ -325,7 +325,7 @@ impl IcoToolApp {
         self.engine
             .as_ref()
             .expect("moteur")
-            .send(&serde_json::json!({"op": "ai", "model": model}));
+            .send(&serde_json::json!({"op": "ai", "model": model, "gpu": self.params.gpu}));
     }
 
     /// Bouton Stop : premier clic pendant une file = arrêt propre (le
@@ -1338,6 +1338,8 @@ impl IcoToolApp {
                         {
                             self.run_ai();
                         }
+                        ui.checkbox(&mut self.params.gpu, s.chk_gpu)
+                            .on_hover_text(s.chk_gpu_hint);
                     });
                     if let Some(st) = self.ai_status.as_ref() {
                         ui.label(st.clone());

@@ -65,6 +65,9 @@ def build_parser():
     ap.add_argument("--ai", metavar="MODEL",
                     help="AI subject extraction instead of --bg (rembg model: "
                          "ben3, birefnet-general, isnet-general-use, u2net)")
+    ap.add_argument("--gpu", action="store_true",
+                    help="with --ai: try DirectML GPU acceleration (falls "
+                         "back to CPU if unavailable)")
     ap.add_argument("--crop", choices=("auto", "none"), default="auto",
                     help="auto-crop transparent edges (default: auto)")
     ap.add_argument("--rect", metavar="X0,Y0,X1,Y1",
@@ -126,7 +129,8 @@ def process_one(path, args):
         if args.ai:
             matted = matting.ai_extract(img, args.ai,
                                         progress_cb=lambda t, phase="run":
-                                        print(t, file=sys.stderr))
+                                        print(t, file=sys.stderr),
+                                        use_gpu=args.gpu)
         elif args.bg:
             colour = (matting.detect_bg_color(img) or (255, 255, 255)
                       if args.bg == "auto" else hex_color(args.bg))

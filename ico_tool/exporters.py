@@ -55,21 +55,13 @@ def _dib_entry(img):
 
 def export_ico(trimmed, path, base_size=256, mode="ajuster"):
     """Un seul .ico, toutes les tailles <= base_size (max 256), transparence
-    garantie : DIB 32 bits + masque AND sous 256 px, PNG embarqué à 256.
-    (Le plugin ICO de Pillow encode tout en PNG : le shell Windows y perd
-    l'alpha sous 256 px.)"""
+    garantie : toutes les entrées sont des DIB 32 bits + masque AND. Le
+    PNG embarqué à 256 (convention Pillow/Microsoft) n'est pas lu par tous
+    les extracteurs — le shell peut alors croire l'icône limitée à 128 px."""
     sizes = [s for s in ICO_SIZES if s <= base_size]
     if not sizes:
         raise ValueError("aucune taille valide pour l'ICO")
-    frames = []
-    for s in sizes:
-        fitted = _letterbox(trimmed, s)
-        if s == 256:
-            buf = io.BytesIO()
-            fitted.save(buf, format="PNG")
-            frames.append((s, buf.getvalue()))
-        else:
-            frames.append((s, _dib_entry(fitted)))
+    frames = [(s, _dib_entry(_letterbox(trimmed, s))) for s in sizes]
     out = io.BytesIO()
     out.write(b"\x00\x00\x01\x00")  # ICONDIR : reserved, type 1
     out.write(struct.pack("<H", len(frames)))
