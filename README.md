@@ -97,6 +97,31 @@ The first use of a model downloads its weights (~40–800 MB) to the user
 cache. **BEN3** is recommended; models run on CPU (GPU acceleration depends
 on the optional `onnxruntime-directml` package).
 
+## CLI
+
+The Python engine ships a command-line interface — handy for scripts and
+agents. Same pipeline as the GUI (background removal, cropping, all formats),
+fully local.
+
+```sh
+# convert one image, ICO only, written next to the input
+python -m ico_tool.cli image.png
+
+# batch: several inputs, solid-colour background auto-detected, ICO + PNG
+python -m ico_tool.cli img1.png img2.png --bg auto -f ico,img -o out/
+
+# AI cut-out (BEN3), square PNG at 512 px, machine-readable report
+python -m ico_tool.cli art/*.png --ai ben3 -f ico,sq --base 512 --json
+```
+
+Formats: `ico`, `icns`, `png` (Linux hicolor set), `img` (full-resolution
+PNG), `sq` (square PNG at `--base`). The ICO writer is the same DIB 32-bit +
+AND-mask implementation as the GUI, so transparency holds at every size, and
+non-square images are letterboxed — never stretched. With `--json` the CLI
+prints a machine-readable report (`ok_count`, `results[].written`, …) and
+exits 0 on success, 1 on partial failure, 2 on bad arguments. Progress and
+library notices go to stderr, so stdout stays parseable.
+
 ## License
 
 [MIT](LICENSE) — © 2026 Arthur Reboul Salze

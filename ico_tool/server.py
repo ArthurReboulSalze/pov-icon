@@ -330,23 +330,8 @@ class Engine:
             _send({"ok": True, "events": 0})
 
 
-def _shield_stdout():
-    """Redirige le handle Win32 STD_OUTPUT_HANDLE vers stderr AVANT tout
-    chargement natif. Les libs qui écrivent leurs logs via GetStdHandle
-    (onnxruntime, en UTF-16LE quand il tente DirectML) ne peuvent plus
-    corrompre le canal JSON, qui reste le fd 1 Python."""
-    try:
-        import ctypes
-
-        k32 = ctypes.windll.kernel32
-        err = k32.GetStdHandle(-12)          # STD_ERROR_HANDLE
-        k32.SetStdHandle(-11, err)           # STD_OUTPUT_HANDLE = stderr
-    except Exception:
-        pass
-
-
 def main():
-    _shield_stdout()
+    matting.shield_stdout()
     # L'encodage par défaut d'un tuyau Windows est le cp1252 local : le côté
     # Rust lit de l'UTF-8, tout caractère accentué casserait donc le canal.
     try:

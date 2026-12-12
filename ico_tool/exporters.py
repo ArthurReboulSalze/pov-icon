@@ -1,6 +1,8 @@
 """Exports : ICO multi-tailles (Windows), ICNS (macOS), set PNG hicolor (Linux)."""
 
+import io
 import os
+import struct
 
 from PIL import Image
 
@@ -10,17 +12,76 @@ ICO_SIZES = [16, 24, 32, 48, 64, 128, 256]
 ICNS_SIZES = [16, 32, 64, 128, 256, 512]
 HICOLOR_SIZES = [16, 22, 24, 32, 36, 48, 64, 72, 96, 128, 192, 256, 512]
 
-# tailles conventionnelles embarquées dans un .ico ; le plugin Pillow
-# redimensionne en LANCZOS depuis la plus grande image fournie
+# tailles conventionnelles embarquées dans un .ico
+
+
+def _letterbox(img, size):
+    """Canevas size×size : l'image tient dedans, centrée, proportions
+    préservées (une icône ne doit jamais être déformée)."""
+    scale = min(size / img.width, size / img.height)
+    w = max(1, round(img.width * scale))
+    h = max(1, round(img.height * scale))
+    small = img.resize((w, h), Image.LANCZOS)
+    canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    canvas.paste(small, ((size - w) // 2, (size - h) // 2))
+    return canvas
+
+
+def _dib_entry(img):
+    """Entrée DIB 32 bits : BITMAPINFOHEADER (40 o, hauteur doublée), XOR
+    BGRA rangées du bas vers le haut, masque AND 1 bpp (bit à 1 si alpha 0,
+    rangées alignées sur 4 octets). Le shell Windows respecte l'alpha sur
+    ces entrées, contrairement aux PNG embarqués de Pillow (< 256 px)."""
+    w, h = img.size
+    px = img.load()
+    xor = bytearray(w * h * 4)
+    i = 0
+    for y in range(h - 1, -1, -1):
+        for x in range(w):
+            r, g, b, a = px[x, y][:4]
+            xor[i:i + 4] = bytes((b, g, r, a))
+            i += 4
+    row = (w + 31) // 32 * 4
+    mask = bytearray(row * h)
+    for y in range(h):
+        src_y = h - 1 - y
+        base = y * row
+        for x in range(w):
+            if px[x, src_y][3] == 0:
+                mask[base + x // 8] |= 0x80 >> (x % 8)
+    head = struct.pack("<IiiHHII", 40, w, h * 2, 1, 32, 0, len(xor) + len(mask))
+    return head + bytes(16) + bytes(xor) + bytes(mask)
 
 
 def export_ico(trimmed, path, base_size=256, mode="ajuster"):
-    """Un seul .ico contenant toutes les tailles <= base_size (max 256)."""
+    """Un seul .ico, toutes les tailles <= base_size (max 256), transparence
+    garantie : DIB 32 bits + masque AND sous 256 px, PNG embarqué à 256.
+    (Le plugin ICO de Pillow encode tout en PNG : le shell Windows y perd
+    l'alpha sous 256 px.)"""
     sizes = [s for s in ICO_SIZES if s <= base_size]
     if not sizes:
         raise ValueError("aucune taille valide pour l'ICO")
-    base = prepare_base(trimmed, sizes[-1], mode)
-    base.save(path, format="ICO", sizes=[(s, s) for s in sizes])
+    frames = []
+    for s in sizes:
+        fitted = _letterbox(trimmed, s)
+        if s == 256:
+            buf = io.BytesIO()
+            fitted.save(buf, format="PNG")
+            frames.append((s, buf.getvalue()))
+        else:
+            frames.append((s, _dib_entry(fitted)))
+    out = io.BytesIO()
+    out.write(b"\x00\x00\x01\x00")  # ICONDIR : reserved, type 1
+    out.write(struct.pack("<H", len(frames)))
+    offset = 6 + 16 * len(frames)
+    for s, data in frames:
+        out.write(bytes((s % 256, s % 256, 0, 0)))
+        out.write(struct.pack("<HHII", 1, 32, len(data), offset))
+        offset += len(data)
+    for _, data in frames:
+        out.write(data)
+    with open(path, "wb") as f:
+        f.write(out.getvalue())
     return [path]
 
 

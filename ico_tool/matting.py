@@ -127,6 +127,20 @@ _sessions = {}
 _lock = threading.Lock()
 
 
+def shield_stdout():
+    """Redirige le handle Win32 STD_OUTPUT_HANDLE vers stderr AVANT tout
+    chargement natif : onnxruntime (DirectML) écrit sa bannière d'erreur via
+    GetStdHandle et polluerait autrement le canal stdout du serveur/CLI."""
+    try:
+        import ctypes
+
+        k32 = ctypes.windll.kernel32
+        err = k32.GetStdHandle(-12)          # STD_ERROR_HANDLE
+        k32.SetStdHandle(-11, err)           # STD_OUTPUT_HANDLE = stderr
+    except Exception:
+        pass
+
+
 def ai_backends():
     """Liste (id, libellé) des modèles réellement disponibles."""
     out = []
