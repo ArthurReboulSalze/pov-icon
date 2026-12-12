@@ -1,3 +1,7 @@
+<div align="center">
+
+<img src="assets/icon.png" alt="Pov'Icon" width="160">
+
 # Pov'Icon
 
 ![platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-blue)
@@ -9,6 +13,12 @@
 guaranteed at every size), **macOS ICNS**, **Linux hicolor sets**, plus
 full-resolution and square PNGs — with background removal, cropping and a
 batch queue.
+
+</div>
+
+| AI cut-out | Icon cut-out |
+|---|---|
+| ![AI extraction of a machine from a photo](assets/screenshot-ai-extraction.png) | ![POV'ICON logo extracted and squared](assets/screenshot-icon-cutout.png) |
 
 - **Background removal**: solid colour (colour + tolerance, colour picker,
   contour erosion, feathering) or **AI** (rembg: BEN3, BiRefNet, ISNet,
