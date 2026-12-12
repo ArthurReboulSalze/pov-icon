@@ -9,6 +9,10 @@
 ![rust](https://img.shields.io/badge/Rust-1.95-informational)
 ![license](https://img.shields.io/badge/license-MIT-green)
 
+> **🤖 Agent or script? → [AGENTS.md](AGENTS.md)** — full documentation of
+> the CLI (`python -m ico_tool.cli`, JSON report) and the JSONL engine:
+> flags, protocol, guarantees, recipes.
+
 **Pov'Icon** turns your PNGs into clean icons: **Windows ICO** (transparency
 guaranteed at every size), **macOS ICNS**, **Linux hicolor sets**, plus
 full-resolution and square PNGs — with background removal, cropping and a
